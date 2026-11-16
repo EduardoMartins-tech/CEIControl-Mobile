@@ -1,0 +1,195 @@
+package br.com.jemtech.ceicontrol.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** Estado de login observado pela interface. */
+sealed interface EstadoSessao {
+  data object Verificando : EstadoSessao
+  data object Deslogado : EstadoSessao
+  data class Logado(val usuario: Usuario) : EstadoSessao
+}
+
+/**
+ * Cliente da API do CEIControl.
+ * - Toda requisição vai com `X-Client-Type: mobile`: o refresh token volta no corpo.
+ * - Access token só em memória; refresh token cifrado no [TokenStore].
+ * - 401 → renova a sessão UMA vez (mutex = single-flight) e repete a requisição.
+ *   Dois refreshes simultâneos com o mesmo token fariam a API derrubar a sessão
+ *   (detecção de reuso), por isso o mutex é obrigatório.
+ */
+class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
+  private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
+  private val http = OkHttpClient.Builder()
+    .connectTimeout(15, TimeUnit.SECONDS)
+    .readTimeout(20, TimeUnit.SECONDS)
+    .build()
+  private val tipoJson = "application/json; charset=utf-8".toMediaType()
+
+  @Volatile private var accessToken: String? = null
+  private val mutexRefresh = Mutex()
+
+  private val _estado = MutableStateFlow<EstadoSessao>(EstadoSessao.Verificando)
+  val estado: StateFlow<EstadoSessao> = _estado.asStateFlow()
+
+  // ------------------------------------------------------------------ sessão
+
+  /** Ao abrir o app: tenta restaurar a sessão com o refresh token salvo. */
+  suspend fun restaurarSessao() {
+    if (tokens.ler() == null) {
+      _estado.value = EstadoSessao.Deslogado
+      return
+    }
+    try {
+      renovar(tokenQueFalhou = null)
+    } catch (e: IOException) {
+      // Sem internet ao abrir: volta para o login, mas sem apagar o token salvo
+      _estado.value = EstadoSessao.Deslogado
+    }
+  }
+
+  suspend fun login(email: String, senha: String): Usuario {
+    val corpo = buildJsonObject { put("email", email); put("senha", senha) }
+    val sessao = enviar("POST", "auth/login", corpo, SessaoMobile.serializer(), autenticar = false)
+    aplicar(sessao)
+    return sessao.usuario
+  }
+
+  suspend fun logout() {
+    val rt = tokens.ler()
+    try {
+      if (rt != null) {
+        // A API responde { success: true, data: null }: aqui só importa revogar o token
+        val req = Request.Builder()
+          .url(baseUrl + "auth/logout")
+          .header("X-Client-Type", "mobile")
+          .post(buildJsonObject { put("refreshToken", rt) }.toString().toRequestBody(tipoJson))
+          .build()
+        withContext(Dispatchers.IO) { http.newCall(req).execute().close() }
+      }
+    } catch (_: Exception) {
+      // mesmo sem resposta da API, a sessão local é encerrada
+    } finally {
+      encerrarLocal()
+    }
+  }
+
+  private fun aplicar(sessao: SessaoMobile) {
+    tokens.salvar(sessao.refreshToken)
+    accessToken = sessao.accessToken
+    _estado.value = EstadoSessao.Logado(sessao.usuario)
+  }
+
+  private fun encerrarLocal() {
+    tokens.limpar()
+    accessToken = null
+    _estado.value = EstadoSessao.Deslogado
+  }
+
+  /**
+   * Renova a sessão. Se outra corrotina já renovou enquanto esta esperava o mutex
+   * (o access token mudou), não renova de novo: só devolve true para repetir.
+   */
+  private suspend fun renovar(tokenQueFalhou: String?): Boolean = mutexRefresh.withLock {
+    if (tokenQueFalhou != null && accessToken != null && accessToken != tokenQueFalhou) return@withLock true
+    val rt = tokens.ler() ?: run { encerrarLocal(); return@withLock false }
+    try {
+      val sessao = enviar(
+        "POST", "auth/refresh", buildJsonObject { put("refreshToken", rt) },
+        SessaoMobile.serializer(), autenticar = false,
+      )
+      aplicar(sessao)
+      true
+    } catch (e: ApiException) {
+      encerrarLocal() // refresh inválido/expirado/revogado: volta para o login
+      false
+    }
+  }
+
+  // ------------------------------------------------------------------ HTTP
+
+  private suspend fun <T> enviar(
+    metodo: String,
+    caminho: String,
+    corpo: JsonObject?,
+    serializador: KSerializer<T>,
+    autenticar: Boolean = true,
+    repetindo: Boolean = false,
+  ): T {
+    val tokenUsado = accessToken
+    val req = Request.Builder()
+      .url(baseUrl + caminho)
+      .header("X-Client-Type", "mobile")
+      .header("Accept", "application/json")
+      .apply { if (autenticar && tokenUsado != null) header("Authorization", "Bearer $tokenUsado") }
+      .method(metodo, corpo?.toString()?.toRequestBody(tipoJson) ?: if (metodo == "GET") null else ByteArray(0).toRequestBody(tipoJson))
+      .build()
+
+    val (status, texto) = withContext(Dispatchers.IO) {
+      http.newCall(req).execute().use { it.code to (it.body?.string().orEmpty()) }
+    }
+
+    if (status in 200..299) {
+      val env = json.decodeFromString(Envelope.serializer(serializador), texto)
+      return env.data ?: throw ApiException(status, "RESPOSTA_VAZIA", "Resposta vazia do servidor.")
+    }
+
+    val erro = runCatching { json.decodeFromString(Envelope.serializer(JsonObject.serializer()), texto).error }.getOrNull()
+    if (status == 401 && autenticar && !repetindo) {
+      if (renovar(tokenUsado)) return enviar(metodo, caminho, corpo, serializador, autenticar, repetindo = true)
+    }
+    throw ApiException(status, erro?.code ?: "ERRO_$status", erro?.message ?: "Erro inesperado ($status).")
+  }
+
+  // ------------------------------------------------------------------ endpoints
+
+  suspend fun eventos(): List<Evento> =
+    enviar("GET", "eventos?limit=200", null, ListSerializer(Evento.serializer()))
+
+  suspend fun criarEvento(titulo: String, descricao: String, data: String, hora: String, local: String, publico: String): Evento =
+    enviar(
+      "POST", "eventos",
+      buildJsonObject {
+        put("titulo", titulo); put("descricao", descricao); put("dataEvento", data)
+        put("horaEvento", hora); put("local", local); put("publicoAlvo", publico)
+      },
+      Evento.serializer(),
+    )
+
+  suspend fun contatos(): List<Contato> =
+    enviar("GET", "mensagens/contatos", null, ListSerializer(Contato.serializer()))
+
+  suspend fun conversa(contatoId: Int, depois: Int? = null): Conversa =
+    enviar("GET", "mensagens/conversas/$contatoId" + (depois?.let { "?depois=$it" } ?: ""), null, Conversa.serializer())
+
+  suspend fun enviarMensagem(contatoId: Int, texto: String): Mensagem =
+    enviar("POST", "mensagens/conversas/$contatoId", buildJsonObject { put("mensagem", texto) }, Mensagem.serializer())
+
+  suspend fun produtos(): List<Produto> = enviar("GET", "produtos?limit=100", null, ListSerializer(Produto.serializer()))
+  suspend fun servicos(): List<Servico> = enviar("GET", "servicos?limit=100", null, ListSerializer(Servico.serializer()))
+  suspend fun fornecedores(): List<Fornecedor> = enviar("GET", "fornecedores?limit=100", null, ListSerializer(Fornecedor.serializer()))
+}
+
+/** Mensagem amigável para qualquer erro de rede/API. */
+fun Throwable.mensagemAmigavel(): String = when (this) {
+  is ApiException -> message ?: "Erro inesperado."
+  is IOException -> "Sem conexão com o servidor. Verifique a internet."
+  else -> "Erro inesperado. Tente novamente."
+}

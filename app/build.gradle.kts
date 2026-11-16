@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+}
+
+// Chave de assinatura do APK da feira: fica FORA do git (keystore.properties + .jks).
+val keystoreProps = Properties().apply {
+  val f = rootProject.file("keystore.properties")
+  if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -15,10 +23,32 @@ android {
     versionName = "1.0"
   }
 
+  signingConfigs {
+    if (keystoreProps.isNotEmpty()) {
+      create("feira") {
+        storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+        storePassword = keystoreProps.getProperty("storePassword")
+        keyAlias = keystoreProps.getProperty("keyAlias")
+        keyPassword = keystoreProps.getProperty("keyPassword")
+      }
+    }
+  }
+
   buildTypes {
+    // debug: API rodando no PC. Com o celular no USB, `adb reverse tcp:3333 tcp:3333`
+    // faz o "localhost:3333" do celular chegar no PC. HTTP liberado só aqui (src/debug).
+    debug {
+      applicationIdSuffix = ".dev"
+      buildConfigField("String", "API_URL", "\"http://localhost:3333/api/v1/\"")
+      resValue("string", "app_name", "CEIControl (dev)")
+    }
+    // release: API de produção no Railway, só HTTPS. É o APK da feira.
     release {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      buildConfigField("String", "API_URL", "\"https://ceicontrol-node-production.up.railway.app/api/v1/\"")
+      resValue("string", "app_name", "CEIControl")
+      signingConfigs.findByName("feira")?.let { signingConfig = it }
     }
   }
   compileOptions {
@@ -28,8 +58,9 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
+    resValues = true
   }
 
   packaging {
@@ -63,19 +94,14 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)
-  // Instrumented tests
-  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-  debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-  // Local tests: jUnit, coroutines, Android runner
+  // Rede: HTTP + JSON
+  implementation(libs.okhttp)
+  implementation(libs.kotlinx.serialization.json)
+
+  // Local tests: jUnit, coroutines
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
-
-  // Instrumented tests: jUnit rules and runners
-  androidTestImplementation(libs.androidx.test.core)
-  androidTestImplementation(libs.androidx.test.ext.junit)
-  androidTestImplementation(libs.androidx.test.runner)
-  androidTestImplementation(libs.androidx.test.espresso.core)
 
   // Navigation
   implementation(libs.androidx.navigation3.ui)
