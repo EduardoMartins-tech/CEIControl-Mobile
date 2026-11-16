@@ -89,6 +89,7 @@ fun AgendaScreen(api: ApiClient, usuario: Usuario, onVoltar: () -> Unit, onNovoE
 
   Tela(
     titulo = titulo,
+    principal = true,
     onVoltar = onVoltar,
     botaoFlutuante = { if (podeCriar) ExtendedFloatingActionButton(onClick = onNovoEvento) { Text("+  Novo evento") } },
   ) { padding ->

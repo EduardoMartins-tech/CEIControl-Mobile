@@ -63,7 +63,7 @@ fun ProdutosScreen(api: ApiClient, perfil: String, onVoltar: () -> Unit) {
   val vm: ProdutosViewModel = viewModel(key = "produtos") { ProdutosViewModel(api) }
   val carga by vm.carga.collectAsStateWithLifecycle()
 
-  Tela(titulo = if (perfil == "admin") "Produtos e Serviços" else "Materiais", onVoltar = onVoltar) { padding ->
+  Tela(titulo = if (perfil == "admin") "Produtos e Serviços" else "Materiais", onVoltar = onVoltar, principal = true) { padding ->
     Box(Modifier.padding(padding).fillMaxSize()) {
       ConteudoCarga(carga, onTentarDeNovo = vm::carregar) { cat ->
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,7 +135,7 @@ fun FornecedoresScreen(api: ApiClient, onVoltar: () -> Unit) {
   val vm: FornecedoresViewModel = viewModel(key = "fornecedores") { FornecedoresViewModel(api) }
   val carga by vm.carga.collectAsStateWithLifecycle()
 
-  Tela(titulo = "Fornecedores", onVoltar = onVoltar) { padding ->
+  Tela(titulo = "Fornecedores", onVoltar = onVoltar, principal = true) { padding ->
     Box(Modifier.padding(padding).fillMaxSize()) {
       ConteudoCarga(carga, onTentarDeNovo = vm::carregar) { lista ->
         if (lista.isEmpty()) Vazio("Nenhum fornecedor cadastrado.")

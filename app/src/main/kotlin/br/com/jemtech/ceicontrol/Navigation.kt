@@ -33,6 +33,17 @@ import br.com.jemtech.ceicontrol.ui.NovoEventoScreen
 import br.com.jemtech.ceicontrol.ui.PainelScreen
 import br.com.jemtech.ceicontrol.ui.ProdutosScreen
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import br.com.jemtech.ceicontrol.ui.ItemMenu
+import br.com.jemtech.ceicontrol.ui.LocalAbrirMenu
+import br.com.jemtech.ceicontrol.ui.MenuLateral
+import br.com.jemtech.ceicontrol.ui.UsuariosScreen
+import br.com.jemtech.ceicontrol.ui.theme.PreferenciaTema
 
 /** Raiz do app: sem sessão mostra o login; com sessão, a navegação da área logada. */
 @Composable
@@ -63,7 +74,63 @@ private fun AreaLogada(api: ApiClient, usuario: Usuario) {
   val pilha = rememberNavBackStack(Painel)
   val escopo = rememberCoroutineScope()
   val voltar: () -> Unit = { pilha.removeLastOrNull() }
+  val gaveta = rememberDrawerState(DrawerValue.Closed)
+  val contexto = LocalContext.current
+  val escuro = PreferenciaTema.escuro ?: isSystemInDarkTheme()
 
+  // Item do menu correspondente à tela principal aberta (para destacar no menu)
+  val atual = when (pilha.lastOrNull { it !is NovoEvento && it !is Conversa }) {
+    Painel -> ItemMenu.Painel
+    Usuarios -> ItemMenu.Usuarios
+    Produtos -> ItemMenu.Produtos
+    Fornecedores -> ItemMenu.Fornecedores
+    Agenda -> ItemMenu.Agenda
+    Contatos -> ItemMenu.Comunicacao
+    else -> null
+  }
+
+  // Escolher no menu leva à tela principal, sempre "em cima" do painel (voltar = painel)
+  fun irPara(item: ItemMenu) {
+    pilha.clear()
+    pilha.add(Painel)
+    when (item) {
+      ItemMenu.Painel -> Unit
+      ItemMenu.Usuarios -> pilha.add(Usuarios)
+      ItemMenu.Produtos -> pilha.add(Produtos)
+      ItemMenu.Fornecedores -> pilha.add(Fornecedores)
+      ItemMenu.Agenda -> pilha.add(Agenda)
+      ItemMenu.Comunicacao -> pilha.add(Contatos)
+    }
+    escopo.launch { gaveta.close() }
+  }
+
+  ModalNavigationDrawer(
+    drawerState = gaveta,
+    drawerContent = {
+      MenuLateral(
+        usuario = usuario,
+        atual = atual,
+        escuro = escuro,
+        onEscolher = ::irPara,
+        onAlternarTema = { PreferenciaTema.definir(contexto, !escuro) },
+        onSair = { escopo.launch { gaveta.close(); api.logout() } },
+      )
+    },
+  ) {
+    CompositionLocalProvider(LocalAbrirMenu provides { escopo.launch { gaveta.open() } }) {
+      Navegacao(api, usuario, pilha, voltar, onSair = { escopo.launch { api.logout() } })
+    }
+  }
+}
+
+@Composable
+private fun Navegacao(
+  api: ApiClient,
+  usuario: Usuario,
+  pilha: androidx.navigation3.runtime.NavBackStack<androidx.navigation3.runtime.NavKey>,
+  voltar: () -> Unit,
+  onSair: () -> Unit,
+) {
   NavDisplay(
     backStack = pilha,
     onBack = { pilha.removeLastOrNull() },
@@ -81,7 +148,7 @@ private fun AreaLogada(api: ApiClient, usuario: Usuario) {
               },
             )
           },
-          onSair = { escopo.launch { api.logout() } },
+          onSair = onSair,
         )
       }
       entry<Agenda> { AgendaScreen(api, usuario, onVoltar = voltar, onNovoEvento = { pilha.add(NovoEvento) }) }
@@ -90,6 +157,7 @@ private fun AreaLogada(api: ApiClient, usuario: Usuario) {
       entry<Conversa> { k -> ConversaScreen(api, Contato(k.id, k.nome, k.perfil), onVoltar = voltar) }
       entry<Produtos> { ProdutosScreen(api, usuario.perfil, onVoltar = voltar) }
       entry<Fornecedores> { FornecedoresScreen(api, onVoltar = voltar) }
+      entry<Usuarios> { UsuariosScreen(api, onVoltar = voltar) }
     },
   )
 }

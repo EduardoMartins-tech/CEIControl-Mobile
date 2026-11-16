@@ -73,7 +73,7 @@ fun ContatosScreen(api: ApiClient, onVoltar: () -> Unit, onAbrir: (Contato) -> U
   val vm: ContatosViewModel = viewModel(key = "contatos") { ContatosViewModel(api) }
   val carga by vm.carga.collectAsStateWithLifecycle()
 
-  Tela(titulo = "Conversas", onVoltar = onVoltar) { padding ->
+  Tela(titulo = "Conversas", onVoltar = onVoltar, principal = true) { padding ->
     Box(Modifier.padding(padding).fillMaxSize()) {
       ConteudoCarga(carga, onTentarDeNovo = vm::carregar) { contatos ->
         if (contatos.isEmpty()) Vazio("Nenhum contato disponível.")

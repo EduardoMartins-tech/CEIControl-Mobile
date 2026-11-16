@@ -185,6 +185,7 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
   suspend fun produtos(): List<Produto> = enviar("GET", "produtos?limit=100", null, ListSerializer(Produto.serializer()))
   suspend fun servicos(): List<Servico> = enviar("GET", "servicos?limit=100", null, ListSerializer(Servico.serializer()))
   suspend fun fornecedores(): List<Fornecedor> = enviar("GET", "fornecedores?limit=100", null, ListSerializer(Fornecedor.serializer()))
+  suspend fun usuarios(): List<Usuario> = enviar("GET", "usuarios?limit=100", null, ListSerializer(Usuario.serializer()))
 }
 
 /** Mensagem amigável para qualquer erro de rede/API. */

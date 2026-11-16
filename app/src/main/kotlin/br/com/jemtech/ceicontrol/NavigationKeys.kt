@@ -11,3 +11,4 @@ import kotlinx.serialization.Serializable
 @Serializable data class Conversa(val id: Int, val nome: String, val perfil: String) : NavKey
 @Serializable data object Produtos : NavKey
 @Serializable data object Fornecedores : NavKey
+@Serializable data object Usuarios : NavKey

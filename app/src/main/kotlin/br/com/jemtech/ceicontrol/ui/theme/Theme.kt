@@ -23,6 +23,12 @@ private val Claro = lightColorScheme(
   surfaceVariant = Color(0xFFEDF2F7),
   onSurfaceVariant = TextoSecundarioClaro,
   error = Vermelho,
+  // Sem estes, o Material usa um lilás padrão no menu, diálogos e calendário
+  surfaceContainerLowest = Color.White,
+  surfaceContainerLow = Color(0xFFF7FAFA),
+  surfaceContainer = Color(0xFFF1F5F5),
+  surfaceContainerHigh = Color(0xFFEBF0F0),
+  surfaceContainerHighest = Color(0xFFE5EBEB),
 )
 
 private val Escuro = darkColorScheme(
@@ -41,6 +47,11 @@ private val Escuro = darkColorScheme(
   surfaceVariant = Color(0xFF2D3748),
   onSurfaceVariant = TextoSecundarioEscuro,
   error = Color(0xFFF87171),
+  surfaceContainerLowest = Color(0xFF0E0E0E),
+  surfaceContainerLow = Color(0xFF1A1A1A),
+  surfaceContainer = Color(0xFF1E1E1E),
+  surfaceContainerHigh = Color(0xFF262626),
+  surfaceContainerHighest = Color(0xFF2E2E2E),
 )
 
 @Composable

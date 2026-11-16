@@ -64,6 +64,11 @@ fun PainelScreen(usuario: Usuario, onAbrir: (Destino) -> Unit, onSair: () -> Uni
   Scaffold(
     topBar = {
       TopAppBar(
+        navigationIcon = {
+          LocalAbrirMenu.current?.let { abrir ->
+            androidx.compose.material3.IconButton(onClick = abrir) { Text("☰", fontSize = 24.sp) }
+          }
+        },
         title = { Text("CEIControl®", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
         actions = { TextButton(onClick = onSair) { Text("Sair", color = MaterialTheme.colorScheme.error) } },
       )
