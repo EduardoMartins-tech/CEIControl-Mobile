@@ -23,33 +23,33 @@ import br.com.jemtech.ceicontrol.data.Usuario
 /** Itens do menu: o que aparece e para onde leva. */
 enum class ItemMenu { Painel, Usuarios, Produtos, Fornecedores, Agenda, Comunicacao }
 
-private data class Entrada(val item: ItemMenu, val icone: String, val rotulo: String)
+private data class Entrada(val item: ItemMenu, val icone: Int, val rotulo: String)
 private data class Grupo(val titulo: String, val entradas: List<Entrada>)
 
 // Mesmo menu por perfil do site (sidebar.php / AppLayout do React)
 private fun menuPara(perfil: String): List<Grupo> = when (perfil) {
   "admin" -> listOf(
-    Grupo("Principal", listOf(Entrada(ItemMenu.Painel, "📊", "Dashboard"))),
+    Grupo("Principal", listOf(Entrada(ItemMenu.Painel, br.com.jemtech.ceicontrol.R.drawable.ic_chart_line, "Dashboard"))),
     Grupo(
       "Gestão Administrativa",
       listOf(
-        Entrada(ItemMenu.Usuarios, "👥", "Usuários"),
-        Entrada(ItemMenu.Produtos, "📦", "Produtos"),
-        Entrada(ItemMenu.Fornecedores, "🚚", "Fornecedores"),
-        Entrada(ItemMenu.Agenda, "📅", "Agenda"),
+        Entrada(ItemMenu.Usuarios, br.com.jemtech.ceicontrol.R.drawable.ic_users, "Usuários"),
+        Entrada(ItemMenu.Produtos, br.com.jemtech.ceicontrol.R.drawable.ic_box, "Produtos"),
+        Entrada(ItemMenu.Fornecedores, br.com.jemtech.ceicontrol.R.drawable.ic_truck, "Fornecedores"),
+        Entrada(ItemMenu.Agenda, br.com.jemtech.ceicontrol.R.drawable.ic_calendar_days, "Agenda"),
       ),
     ),
   )
   "usuario" -> listOf(
-    Grupo("Principal", listOf(Entrada(ItemMenu.Painel, "🏫", "Minha Sala"))),
+    Grupo("Principal", listOf(Entrada(ItemMenu.Painel, br.com.jemtech.ceicontrol.R.drawable.ic_presentation, "Minha Sala"))),
     Grupo(
       "Rotina Pedagógica",
-      listOf(Entrada(ItemMenu.Agenda, "📅", "Agenda Escolar"), Entrada(ItemMenu.Produtos, "📚", "Materiais")),
+      listOf(Entrada(ItemMenu.Agenda, br.com.jemtech.ceicontrol.R.drawable.ic_calendar_check, "Agenda Escolar"), Entrada(ItemMenu.Produtos, br.com.jemtech.ceicontrol.R.drawable.ic_archive, "Materiais")),
     ),
   )
   else -> listOf(
-    Grupo("Principal", listOf(Entrada(ItemMenu.Painel, "🏠", "Visão Geral"))),
-    Grupo("Acompanhamento Familiar", listOf(Entrada(ItemMenu.Agenda, "📅", "Agenda da CEI"))),
+    Grupo("Principal", listOf(Entrada(ItemMenu.Painel, br.com.jemtech.ceicontrol.R.drawable.ic_house, "Visão Geral"))),
+    Grupo("Acompanhamento Familiar", listOf(Entrada(ItemMenu.Agenda, br.com.jemtech.ceicontrol.R.drawable.ic_calendar_days, "Agenda da CEI"))),
   )
 }
 
@@ -78,10 +78,10 @@ fun MenuLateral(
       }
 
       TituloGrupo("Utilitários do Sistema")
-      ItemDoMenu("💬", "Comunicação", atual == ItemMenu.Comunicacao) { onEscolher(ItemMenu.Comunicacao) }
+      ItemDoMenu(br.com.jemtech.ceicontrol.R.drawable.ic_messages_square, "Comunicação", atual == ItemMenu.Comunicacao) { onEscolher(ItemMenu.Comunicacao) }
       NavigationDrawerItem(
         label = { Text("Sair", color = MaterialTheme.colorScheme.error) },
-        icon = { Text("🚪") },
+        icon = { Icone(br.com.jemtech.ceicontrol.R.drawable.ic_log_out, cor = MaterialTheme.colorScheme.error) },
         selected = false,
         onClick = onSair,
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
@@ -93,7 +93,8 @@ fun MenuLateral(
         Text(ROTULO_PERFIL[usuario.perfil] ?: usuario.perfil, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       OutlinedButton(onClick = onAlternarTema, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-        Text(if (escuro) "☀  Modo claro" else "🌙  Modo escuro")
+        Icone(if (escuro) br.com.jemtech.ceicontrol.R.drawable.ic_sun else br.com.jemtech.ceicontrol.R.drawable.ic_moon, tamanho = 18.dp)
+        Text(if (escuro) "Modo claro" else "Modo escuro", modifier = Modifier.padding(start = 8.dp))
       }
     }
   }
@@ -111,10 +112,10 @@ private fun TituloGrupo(texto: String) {
 }
 
 @Composable
-private fun ItemDoMenu(icone: String, rotulo: String, selecionado: Boolean, onClick: () -> Unit) {
+private fun ItemDoMenu(icone: Int, rotulo: String, selecionado: Boolean, onClick: () -> Unit) {
   NavigationDrawerItem(
     label = { Text(rotulo) },
-    icon = { Text(icone) },
+    icon = { Icone(icone) },
     selected = selecionado,
     onClick = onClick,
     colors = NavigationDrawerItemDefaults.colors(

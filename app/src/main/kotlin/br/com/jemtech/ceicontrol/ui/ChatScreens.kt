@@ -226,7 +226,7 @@ fun ConversaScreen(api: ApiClient, contato: Contato, onVoltar: () -> Unit) {
           )
           Button(onClick = vm::enviar, enabled = !estado.enviando && estado.texto.isNotBlank(), shape = CircleShape, contentPadding = PaddingValues(14.dp)) {
             if (estado.enviando) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-            else Text("➤")
+            else Icone(br.com.jemtech.ceicontrol.R.drawable.ic_send, descricao = "Enviar", cor = Color.White)
           }
         }
       }

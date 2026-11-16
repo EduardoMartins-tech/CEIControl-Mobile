@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -91,18 +92,28 @@ fun AgendaScreen(api: ApiClient, usuario: Usuario, onVoltar: () -> Unit, onNovoE
     titulo = titulo,
     principal = true,
     onVoltar = onVoltar,
-    botaoFlutuante = { if (podeCriar) ExtendedFloatingActionButton(onClick = onNovoEvento) { Text("+  Novo evento") } },
+    botaoFlutuante = { if (podeCriar) ExtendedFloatingActionButton(onClick = onNovoEvento) { Icone(br.com.jemtech.ceicontrol.R.drawable.ic_plus, tamanho = 18.dp); Text("Novo evento", modifier = Modifier.padding(start = 8.dp)) } },
   ) { padding ->
     Column(Modifier.padding(padding).fillMaxSize()) {
       ConteudoCarga(carga, onTentarDeNovo = vm::carregar) { eventos ->
         if (eventos.isEmpty()) {
-          Vazio("Nenhum evento cadastrado.")
+          Vazio(if (podeCriar) "Nenhum evento cadastrado. Toque em \"Novo evento\" para criar o primeiro." else "Nenhum evento cadastrado.")
         } else {
+          // Datas "AAAA-MM-DD" comparam em ordem certa como texto
+          val hoje = java.time.LocalDate.now().toString()
+          val (proximos, passados) = eventos.partition { it.dataEvento >= hoje }
           LazyColumn(
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            items(eventos, key = { it.id }) { CartaoEvento(it) }
+            item { TituloSecao("Próximos eventos") }
+            if (proximos.isEmpty()) item { Text("Nenhum evento programado.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(proximos, key = { it.id }) { CartaoEvento(it) }
+            if (passados.isNotEmpty()) {
+              item { TituloSecao("Eventos passados", Modifier.padding(top = 16.dp)) }
+              // mais recente primeiro; esmaecidos para não competir com os próximos
+              items(passados.reversed(), key = { it.id }) { CartaoEvento(it, Modifier.alpha(0.6f)) }
+            }
           }
         }
       }
@@ -111,7 +122,13 @@ fun AgendaScreen(api: ApiClient, usuario: Usuario, onVoltar: () -> Unit, onNovoE
 }
 
 @Composable
-private fun CartaoEvento(e: Evento) {
+private fun TituloSecao(texto: String, modifier: Modifier = Modifier) {
+  Text(texto, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun CartaoEvento(e: Evento, modifier: Modifier = Modifier) {
   val (dia, mes, ano) = partesDaData(e.dataEvento)
   val cores = MaterialTheme.colorScheme
   val (fundoEtiqueta, corEtiqueta) = when (e.publicoAlvo) {
@@ -120,7 +137,7 @@ private fun CartaoEvento(e: Evento) {
     else -> cores.primaryContainer to cores.primary
   }
   Card(
-    Modifier.fillMaxWidth(),
+    modifier.fillMaxWidth(),
     colors = CardDefaults.cardColors(containerColor = cores.surface),
     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
   ) {
@@ -136,8 +153,12 @@ private fun CartaoEvento(e: Evento) {
         Text(e.titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Etiqueta(ROTULO_PUBLICO[e.publicoAlvo] ?: e.publicoAlvo, fundoEtiqueta, corEtiqueta)
         e.descricao?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cores.onSurfaceVariant) }
-        val detalhes = listOfNotNull("🕒 ${e.horaEvento ?: "--:--"}", e.local?.let { "📍 $it" }, e.autor?.let { "👤 ${it.nome}" })
-        Text(detalhes.joinToString("   "), style = MaterialTheme.typography.labelMedium, color = cores.onSurfaceVariant)
+        // Cada detalhe é um bloco: quebra inteiro para a linha de baixo, nunca no meio do nome
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          LinhaComIcone(br.com.jemtech.ceicontrol.R.drawable.ic_clock, e.horaEvento ?: "--:--")
+          e.local?.let { LinhaComIcone(br.com.jemtech.ceicontrol.R.drawable.ic_map_pin, it) }
+          e.autor?.let { LinhaComIcone(br.com.jemtech.ceicontrol.R.drawable.ic_user_round, it.nome) }
+        }
       }
     }
   }
@@ -203,11 +224,21 @@ fun NovoEventoScreen(api: ApiClient, onVoltar: () -> Unit, onCriado: () -> Unit)
       OutlinedTextField(titulo, { titulo = it }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
       OutlinedTextField(descricao, { descricao = it }, label = { Text("Descrição (opcional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
       OutlinedButton(onClick = { escolhendoData = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(if (data.isBlank()) "📅  Escolher data" else "📅  " + partesDaData(data).let { (d, m, a) -> "$d $m $a" })
+        Icone(br.com.jemtech.ceicontrol.R.drawable.ic_calendar_days, tamanho = 18.dp)
+        Text(if (data.isBlank()) "Escolher data" else partesDaData(data).let { (d, m, a) -> "$d $m $a" }, modifier = Modifier.padding(start = 8.dp))
       }
+      // Teclado só de números (muitos não têm ":"): o app coloca o ":" sozinho. 1430 → 14:30
       OutlinedTextField(
-        hora, { hora = it.take(5) }, label = { Text("Hora (opcional, HH:MM)") }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+        hora,
+        { novo ->
+          val digitos = novo.filter(Char::isDigit).take(4)
+          hora = if (digitos.length > 2) digitos.take(2) + ":" + digitos.drop(2) else digitos
+        },
+        label = { Text("Hora (opcional)") },
+        placeholder = { Text("14:30") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
       )
       OutlinedTextField(local, { local = it }, label = { Text("Local (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
       Text("Público-alvo", style = MaterialTheme.typography.labelLarge)

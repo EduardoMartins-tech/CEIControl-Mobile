@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Verde do logo do CEIControl (medido em ceicontrol.png) -->
+    <color name="ic_launcher_background">#0E7937</color>
+</resources>

@@ -59,8 +59,9 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
     }
     try {
       renovar(tokenQueFalhou = null)
-    } catch (e: IOException) {
-      // Sem internet ao abrir: volta para o login, mas sem apagar o token salvo
+    } catch (e: Exception) {
+      // Sem internet ou servidor instável ao abrir: vai para o login, mas SEM apagar
+      // o token salvo (na próxima abertura tenta de novo)
       _estado.value = EstadoSessao.Deslogado
     }
   }
@@ -118,8 +119,15 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
       aplicar(sessao)
       true
     } catch (e: ApiException) {
-      encerrarLocal() // refresh inválido/expirado/revogado: volta para o login
-      false
+      // Só um 401 significa "refresh inválido/expirado/revogado": aí sim encerra a sessão.
+      // Erro de servidor (ex.: 502 do Railway num deploy) não pode deslogar quem está
+      // apresentando: repassa o erro e a tela mostra "tentar de novo".
+      if (e.status == 401) {
+        encerrarLocal()
+        false
+      } else {
+        throw e
+      }
     }
   }
 

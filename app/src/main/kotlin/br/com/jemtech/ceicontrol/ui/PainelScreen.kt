@@ -28,26 +28,26 @@ import br.com.jemtech.ceicontrol.data.ROTULO_PERFIL
 import br.com.jemtech.ceicontrol.data.Usuario
 
 /** Atalho do painel: emoji (sem depender de pacote de ícones), título, texto e destino. */
-private data class Atalho(val icone: String, val titulo: String, val texto: String, val destino: Destino)
+private data class Atalho(val icone: Int, val titulo: String, val texto: String, val destino: Destino)
 
 enum class Destino { Agenda, Chat, Produtos, Fornecedores }
 
 // Mesmo conteúdo dos painéis do site (painel_admin/usuario/cliente)
 private fun atalhosPara(perfil: String): List<Atalho> = when (perfil) {
   "admin" -> listOf(
-    Atalho("📅", "Agenda", "Eventos e cronograma escolar.", Destino.Agenda),
-    Atalho("💬", "Comunicação", "Mensagens com educadores e responsáveis.", Destino.Chat),
-    Atalho("📦", "Produtos e Serviços", "Estoque e serviços contratados.", Destino.Produtos),
-    Atalho("🚚", "Fornecedores", "Logística e parceiros.", Destino.Fornecedores),
+    Atalho(br.com.jemtech.ceicontrol.R.drawable.ic_calendar_days, "Agenda", "Eventos e cronograma escolar.", Destino.Agenda),
+    Atalho(br.com.jemtech.ceicontrol.R.drawable.ic_messages_square, "Comunicação", "Mensagens com educadores e responsáveis.", Destino.Chat),
+    Atalho(br.com.jemtech.ceicontrol.R.drawable.ic_box, "Produtos e Serviços", "Estoque e serviços contratados.", Destino.Produtos),
+    Atalho(br.com.jemtech.ceicontrol.R.drawable.ic_truck, "Fornecedores", "Logística e parceiros.", Destino.Fornecedores),
   )
   "usuario" -> listOf(
-    Atalho("📅", "Agenda Escolar", "Veja e cadastre atividades no calendário.", Destino.Agenda),
-    Atalho("💬", "Comunicados", "Fale com os responsáveis e com a gestão.", Destino.Chat),
-    Atalho("📚", "Materiais", "Consulte os materiais pedagógicos disponíveis.", Destino.Produtos),
+    Atalho(br.com.jemtech.ceicontrol.R.drawable.ic_calendar_check, "Agenda Escolar", "Veja e cadastre atividades no calendário.", Destino.Agenda),
+    Atalho(br.com.jemtech.ceicontrol.R.drawable.ic_messages_square, "Comunicados", "Fale com os responsáveis e com a gestão.", Destino.Chat),
+    Atalho(br.com.jemtech.ceicontrol.R.drawable.ic_archive, "Materiais", "Consulte os materiais pedagógicos disponíveis.", Destino.Produtos),
   )
   else -> listOf(
-    Atalho("📅", "Agenda da CEI", "Eventos, reuniões e datas importantes.", Destino.Agenda),
-    Atalho("💬", "Fale com a escola", "Converse com educadores e com a gestão.", Destino.Chat),
+    Atalho(br.com.jemtech.ceicontrol.R.drawable.ic_calendar_days, "Agenda da CEI", "Eventos, reuniões e datas importantes.", Destino.Agenda),
+    Atalho(br.com.jemtech.ceicontrol.R.drawable.ic_messages_square, "Fale com a escola", "Converse com educadores e com a gestão.", Destino.Chat),
   )
 }
 
@@ -66,7 +66,7 @@ fun PainelScreen(usuario: Usuario, onAbrir: (Destino) -> Unit, onSair: () -> Uni
       TopAppBar(
         navigationIcon = {
           LocalAbrirMenu.current?.let { abrir ->
-            androidx.compose.material3.IconButton(onClick = abrir) { Text("☰", fontSize = 24.sp) }
+            androidx.compose.material3.IconButton(onClick = abrir) { Icone(br.com.jemtech.ceicontrol.R.drawable.ic_menu, descricao = "Abrir menu", tamanho = 24.dp) }
           }
         },
         title = { Text("CEIControl®", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
@@ -100,7 +100,7 @@ fun PainelScreen(usuario: Usuario, onAbrir: (Destino) -> Unit, onSair: () -> Uni
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier.size(52.dp),
             ) {
-              Text(a.icone, fontSize = 26.sp, modifier = Modifier.padding(10.dp))
+              androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) { Icone(a.icone, cor = MaterialTheme.colorScheme.primary, tamanho = 26.dp) }
             }
             Column(Modifier.padding(start = 16.dp)) {
               Text(a.titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

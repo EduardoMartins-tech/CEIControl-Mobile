@@ -88,7 +88,10 @@ fun LoginScreen(api: ApiClient) {
       modifier = Modifier.padding(top = 4.dp, bottom = 24.dp),
     )
 
-    Card(Modifier.fillMaxWidth()) {
+    Card(
+      Modifier.fillMaxWidth(),
+      colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
       Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Entrar no Sistema", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         OutlinedTextField(
@@ -121,22 +124,29 @@ fun LoginScreen(api: ApiClient) {
     }
 
     Spacer(Modifier.height(24.dp))
-    // Rodapé igual ao do site: logos da JEMTech e da FATEC
-    androidx.compose.foundation.layout.Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    // Rodapé igual ao do site: logos da JEMTech e da FATEC, juntos numa faixa branca
+    // (os logos têm fundo branco próprio; soltos no verde pareciam colados)
+    androidx.compose.material3.Surface(
+      color = Color.White,
+      shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
       modifier = Modifier.align(Alignment.CenterHorizontally),
     ) {
-      androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(br.com.jemtech.ceicontrol.R.drawable.logo_jemtech),
-        contentDescription = "Logo JEMTech",
-        modifier = Modifier.height(40.dp),
-      )
-      androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(br.com.jemtech.ceicontrol.R.drawable.logo_fatec),
-        contentDescription = "Logo FATEC",
-        modifier = Modifier.height(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)),
-      )
+      androidx.compose.foundation.layout.Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+      ) {
+        androidx.compose.foundation.Image(
+          painter = androidx.compose.ui.res.painterResource(br.com.jemtech.ceicontrol.R.drawable.logo_jemtech),
+          contentDescription = "Logo JEMTech",
+          modifier = Modifier.height(40.dp),
+        )
+        androidx.compose.foundation.Image(
+          painter = androidx.compose.ui.res.painterResource(br.com.jemtech.ceicontrol.R.drawable.logo_fatec),
+          contentDescription = "Logo FATEC",
+          modifier = Modifier.height(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)),
+        )
+      }
     }
     Text(
       "Powered by JEMTech & FATEC",

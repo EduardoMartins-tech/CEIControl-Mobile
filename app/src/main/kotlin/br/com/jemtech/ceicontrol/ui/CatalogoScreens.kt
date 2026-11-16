@@ -149,8 +149,8 @@ fun FornecedoresScreen(api: ApiClient, onVoltar: () -> Unit) {
               Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(f.nome, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text("CNPJ ${f.cnpj}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                f.email?.let { Text("✉  $it", style = MaterialTheme.typography.bodySmall) }
-                f.telefone?.let { Text("☎  $it", style = MaterialTheme.typography.bodySmall) }
+                f.email?.let { LinhaComIcone(br.com.jemtech.ceicontrol.R.drawable.ic_mail, it) }
+                f.telefone?.let { LinhaComIcone(br.com.jemtech.ceicontrol.R.drawable.ic_phone, it) }
               }
             }
           }

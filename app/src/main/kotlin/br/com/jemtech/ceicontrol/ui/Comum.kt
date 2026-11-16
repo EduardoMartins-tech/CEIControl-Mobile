@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,6 +67,37 @@ fun Etiqueta(texto: String, fundo: Color, cor: Color, modifier: Modifier = Modif
 fun Vazio(texto: String) {
   Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
     Text(texto, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+  }
+}
+
+/** Ícone Lucide (os mesmos do site), convertido para res/drawable/ic_*.xml. */
+@Composable
+fun Icone(
+  @androidx.annotation.DrawableRes res: Int,
+  modifier: Modifier = Modifier,
+  descricao: String? = null,
+  cor: Color = androidx.compose.material3.LocalContentColor.current,
+  tamanho: androidx.compose.ui.unit.Dp = 20.dp,
+) {
+  androidx.compose.material3.Icon(
+    painter = androidx.compose.ui.res.painterResource(res),
+    contentDescription = descricao,
+    tint = cor,
+    modifier = modifier.then(Modifier.size(tamanho)),
+  )
+}
+
+/** Ícone pequeno + texto, como "🕒 14:00" mas com o ícone do site. */
+@Composable
+fun LinhaComIcone(@androidx.annotation.DrawableRes res: Int, texto: String) {
+  androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+    Icone(res, cor = MaterialTheme.colorScheme.onSurfaceVariant, tamanho = 14.dp)
+    Text(
+      texto,
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(start = 4.dp),
+    )
   }
 }
 

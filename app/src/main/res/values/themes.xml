@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.CEIControl" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Janela de abertura no verde do CEIControl (antes do Compose desenhar):
+         evita o "flash" branco ao abrir o app -->
+    <style name="Theme.CEIControl" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/abertura</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
 </resources>

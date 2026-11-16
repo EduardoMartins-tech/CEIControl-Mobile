@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 
@@ -44,11 +45,11 @@ fun Tela(
         navigationIcon = {
           if (principal && abrirMenu != null) {
             IconButton(onClick = abrirMenu, modifier = Modifier.semantics { contentDescription = "Abrir menu" }) {
-              Text("☰", fontSize = 24.sp)
+              Icone(br.com.jemtech.ceicontrol.R.drawable.ic_menu, tamanho = 24.dp)
             }
           } else {
             IconButton(onClick = onVoltar, modifier = Modifier.semantics { contentDescription = "Voltar" }) {
-              Text("←", fontSize = 24.sp)
+              Icone(br.com.jemtech.ceicontrol.R.drawable.ic_arrow_left, tamanho = 24.dp)
             }
           }
         },
