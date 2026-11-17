@@ -159,7 +159,7 @@ fun ProdutoFormScreen(api: ApiClient, produto: Produto?, onVoltar: () -> Unit, o
   val escopo = rememberCoroutineScope()
   var nome by remember { mutableStateOf(produto?.nome.orEmpty()) }
   var descricao by remember { mutableStateOf(produto?.descricao.orEmpty()) }
-  var preco by remember { mutableStateOf(produto?.preco.orEmpty()) }
+  var preco by remember { mutableStateOf(produto?.preco.orEmpty().replace('.', ',')) } // "12.50" → "12,50"
   var quantidade by remember { mutableStateOf(produto?.quantidade?.toString().orEmpty()) }
 
   Formulario(
@@ -193,7 +193,7 @@ fun ServicoFormScreen(api: ApiClient, servico: Servico?, onVoltar: () -> Unit, o
   val escopo = rememberCoroutineScope()
   var nome by remember { mutableStateOf(servico?.nome.orEmpty()) }
   var descricao by remember { mutableStateOf(servico?.descricao.orEmpty()) }
-  var preco by remember { mutableStateOf(servico?.preco.orEmpty()) }
+  var preco by remember { mutableStateOf(servico?.preco.orEmpty().replace('.', ',')) }
 
   Formulario(
     titulo = if (servico == null) "Novo Serviço" else "Editar Serviço",
