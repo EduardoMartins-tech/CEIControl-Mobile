@@ -32,15 +32,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-// Gestão de Usuários (só admin): consulta. Cadastro/edição continuam no site.
+// Gestão de Usuários (só admin): lista; toque para editar, "+" para cadastrar.
 class UsuariosViewModel(private val api: ApiClient) : ViewModel() {
   private val _carga = MutableStateFlow<Carga<List<Usuario>>>(Carga.Carregando)
   val carga = _carga.asStateFlow()
 
-  init { carregar() }
-
   fun carregar() {
-    _carga.value = Carga.Carregando
+    if (_carga.value !is Carga.Ok) _carga.value = Carga.Carregando
     viewModelScope.launch {
       _carga.value = try { Carga.Ok(api.usuarios()) } catch (e: Exception) { Carga.Erro(e.mensagemAmigavel()) }
     }
@@ -48,15 +46,21 @@ class UsuariosViewModel(private val api: ApiClient) : ViewModel() {
 }
 
 @Composable
-fun UsuariosScreen(api: ApiClient, onVoltar: () -> Unit) {
+fun UsuariosScreen(api: ApiClient, onVoltar: () -> Unit, onEditar: (Usuario?) -> Unit) {
   val vm: UsuariosViewModel = viewModel(key = "usuarios") { UsuariosViewModel(api) }
   val carga by vm.carga.collectAsStateWithLifecycle()
+  androidx.compose.runtime.LaunchedEffect(Unit) { vm.carregar() }
 
-  Tela(titulo = "Gestão de Usuários", onVoltar = onVoltar, principal = true) { padding ->
+  Tela(
+    titulo = "Gestão de Usuários",
+    onVoltar = onVoltar,
+    principal = true,
+    botaoFlutuante = { BotaoNovo("Novo usuário") { onEditar(null) } },
+  ) { padding ->
     Box(Modifier.padding(padding).fillMaxSize()) {
       ConteudoCarga(carga, onTentarDeNovo = vm::carregar) { lista ->
         if (lista.isEmpty()) Vazio("Nenhum usuário cadastrado.")
-        else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        else LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           items(lista, key = { it.id }) { u ->
             val cores = MaterialTheme.colorScheme
             val (fundo, cor) = when (u.perfil) {
@@ -65,7 +69,8 @@ fun UsuariosScreen(api: ApiClient, onVoltar: () -> Unit) {
               else -> cores.tertiaryContainer to cores.tertiary
             }
             Card(
-              Modifier.fillMaxWidth(),
+              onClick = { onEditar(u) },
+              modifier = Modifier.fillMaxWidth(),
               colors = CardDefaults.cardColors(containerColor = cores.surface),
               elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             ) {

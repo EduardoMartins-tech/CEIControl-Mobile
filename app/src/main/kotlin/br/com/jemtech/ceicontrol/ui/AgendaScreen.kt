@@ -75,7 +75,13 @@ class AgendaViewModel(private val api: ApiClient) : ViewModel() {
 }
 
 @Composable
-fun AgendaScreen(api: ApiClient, usuario: Usuario, onVoltar: () -> Unit, onNovoEvento: () -> Unit) {
+fun AgendaScreen(
+  api: ApiClient,
+  usuario: Usuario,
+  onVoltar: () -> Unit,
+  onNovoEvento: () -> Unit,
+  onEditarEvento: (Evento) -> Unit,
+) {
   val vm: AgendaViewModel = viewModel(key = "agenda") { AgendaViewModel(api) }
   val carga by vm.carga.collectAsStateWithLifecycle()
   // recarrega toda vez que a tela aparece (ex.: ao voltar do cadastro)
@@ -108,11 +114,11 @@ fun AgendaScreen(api: ApiClient, usuario: Usuario, onVoltar: () -> Unit, onNovoE
           ) {
             item { TituloSecao("Próximos eventos") }
             if (proximos.isEmpty()) item { Text("Nenhum evento programado.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(proximos, key = { it.id }) { CartaoEvento(it) }
+            items(proximos, key = { it.id }) { CartaoEvento(it, onEditar = onEditarEvento) }
             if (passados.isNotEmpty()) {
               item { TituloSecao("Eventos passados", Modifier.padding(top = 16.dp)) }
               // mais recente primeiro; esmaecidos para não competir com os próximos
-              items(passados.reversed(), key = { it.id }) { CartaoEvento(it, Modifier.alpha(0.6f)) }
+              items(passados.reversed(), key = { it.id }) { CartaoEvento(it, Modifier.alpha(0.6f), onEditarEvento) }
             }
           }
         }
@@ -128,7 +134,7 @@ private fun TituloSecao(texto: String, modifier: Modifier = Modifier) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun CartaoEvento(e: Evento, modifier: Modifier = Modifier) {
+private fun CartaoEvento(e: Evento, modifier: Modifier = Modifier, onEditar: (Evento) -> Unit) {
   val (dia, mes, ano) = partesDaData(e.dataEvento)
   val cores = MaterialTheme.colorScheme
   val (fundoEtiqueta, corEtiqueta) = when (e.publicoAlvo) {
@@ -136,9 +142,12 @@ private fun CartaoEvento(e: Evento, modifier: Modifier = Modifier) {
     "Funcionarios" -> cores.secondaryContainer to cores.secondary
     else -> cores.primaryContainer to cores.primary
   }
+  // Toque abre a edição só para quem pode editar (admin; educador nos que criou)
   Card(
-    modifier.fillMaxWidth(),
-    colors = CardDefaults.cardColors(containerColor = cores.surface),
+    onClick = { onEditar(e) },
+    enabled = e.podeEditar,
+    modifier = modifier.fillMaxWidth(),
+    colors = CardDefaults.cardColors(containerColor = cores.surface, disabledContainerColor = cores.surface, disabledContentColor = cores.onSurface),
     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
   ) {
     Row(Modifier.padding(14.dp)) {
@@ -166,90 +175,84 @@ private fun CartaoEvento(e: Evento, modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------ cadastro
 
+/**
+ * Cadastro (evento = null) e edição de evento. Excluir só aparece para quem pode
+ * (podeExcluir vem da API: só o admin). A API confere tudo de novo.
+ */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun NovoEventoScreen(api: ApiClient, onVoltar: () -> Unit, onCriado: () -> Unit) {
-  var titulo by remember { mutableStateOf("") }
-  var descricao by remember { mutableStateOf("") }
-  var data by remember { mutableStateOf("") } // AAAA-MM-DD
-  var hora by remember { mutableStateOf("") }
-  var local by remember { mutableStateOf("") }
-  var publico by remember { mutableStateOf("Geral") }
-  var escolhendoData by remember { mutableStateOf(false) }
-  var salvando by remember { mutableStateOf(false) }
-  var erro by remember { mutableStateOf<String?>(null) }
+fun EventoFormScreen(api: ApiClient, evento: Evento?, onVoltar: () -> Unit, onConcluido: () -> Unit) {
+  val estado = remember { EstadoFormulario() }
   val escopo = rememberCoroutineScope()
+  var titulo by remember { mutableStateOf(evento?.titulo.orEmpty()) }
+  var descricao by remember { mutableStateOf(evento?.descricao.orEmpty()) }
+  var data by remember { mutableStateOf(evento?.dataEvento.orEmpty()) } // AAAA-MM-DD
+  var hora by remember { mutableStateOf(evento?.horaEvento.orEmpty()) }
+  var local by remember { mutableStateOf(evento?.local.orEmpty()) }
+  var publico by remember { mutableStateOf(evento?.publicoAlvo ?: "Geral") }
+  var escolhendoData by remember { mutableStateOf(false) }
 
   if (escolhendoData) {
-    val estado = rememberDatePickerState()
+    val inicial = data.takeIf { it.isNotBlank() }
+      ?.let { java.time.LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
+    val seletor = rememberDatePickerState(initialSelectedDateMillis = inicial)
     DatePickerDialog(
       onDismissRequest = { escolhendoData = false },
       confirmButton = {
         TextButton(onClick = {
           // o DatePicker devolve meia-noite em UTC do dia escolhido
-          estado.selectedDateMillis?.let { data = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString() }
+          seletor.selectedDateMillis?.let { data = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString() }
           escolhendoData = false
         }) { Text("OK") }
       },
       dismissButton = { TextButton(onClick = { escolhendoData = false }) { Text("Cancelar") } },
-    ) { DatePicker(state = estado) }
+    ) { DatePicker(state = seletor) }
   }
 
-  fun salvar() {
-    erro = when {
-      titulo.isBlank() -> "Informe o título."
-      data.isBlank() -> "Escolha a data."
-      hora.isNotBlank() && !Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(hora.trim()) -> "Hora inválida. Use HH:MM (ex.: 14:30)."
-      else -> null
-    }
-    if (erro != null) return
-    salvando = true
-    escopo.launch {
-      try {
-        api.criarEvento(titulo.trim(), descricao.trim(), data, hora.trim(), local.trim(), publico)
-        onCriado()
-      } catch (e: Exception) {
-        erro = e.mensagemAmigavel()
-      } finally {
-        salvando = false
-      }
-    }
-  }
-
-  Tela(titulo = "Novo Evento", onVoltar = onVoltar) { padding ->
-    Column(
-      Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      OutlinedTextField(titulo, { titulo = it }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-      OutlinedTextField(descricao, { descricao = it }, label = { Text("Descrição (opcional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-      OutlinedButton(onClick = { escolhendoData = true }, modifier = Modifier.fillMaxWidth()) {
-        Icone(br.com.jemtech.ceicontrol.R.drawable.ic_calendar_days, tamanho = 18.dp)
-        Text(if (data.isBlank()) "Escolher data" else partesDaData(data).let { (d, m, a) -> "$d $m $a" }, modifier = Modifier.padding(start = 8.dp))
-      }
-      // Teclado só de números (muitos não têm ":"): o app coloca o ":" sozinho. 1430 → 14:30
-      OutlinedTextField(
-        hora,
-        { novo ->
-          val digitos = novo.filter(Char::isDigit).take(4)
-          hora = if (digitos.length > 2) digitos.take(2) + ":" + digitos.drop(2) else digitos
-        },
-        label = { Text("Hora (opcional)") },
-        placeholder = { Text("14:30") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth(),
-      )
-      OutlinedTextField(local, { local = it }, label = { Text("Local (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-      Text("Público-alvo", style = MaterialTheme.typography.labelLarge)
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Geral", "Pais", "Funcionarios").forEach { p ->
-          FilterChip(selected = publico == p, onClick = { publico = p }, label = { Text(ROTULO_PUBLICO[p] ?: p) })
+  Formulario(
+    titulo = if (evento == null) "Novo Evento" else "Editar Evento",
+    onVoltar = onVoltar,
+    estado = estado,
+    rotuloSalvar = if (evento == null) "Cadastrar evento" else "Salvar alterações",
+    onSalvar = {
+      // validações rápidas no próprio app; a API valida de novo
+      estado.erros.clear()
+      if (titulo.isBlank()) estado.erros["titulo"] = "Informe o título."
+      if (data.isBlank()) estado.erros["dataEvento"] = "Escolha a data."
+      if (hora.isNotBlank() && !Regex("""^([01]\d|2[0-3]):[0-5]\d$""").matches(hora)) estado.erros["horaEvento"] = "Hora inválida. Ex.: 14:30"
+      if (estado.erros.isEmpty()) {
+        escopo.launch {
+          val ok = estado.executar { api.salvarEvento(evento?.id, titulo.trim(), descricao.trim(), data, hora, local.trim(), publico) }
+          if (ok) onConcluido()
         }
       }
-      erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-      Button(onClick = { salvar() }, enabled = !salvando, modifier = Modifier.fillMaxWidth()) {
-        Text(if (salvando) "Salvando…" else "Cadastrar evento")
+    },
+    nomeParaExcluir = evento?.titulo,
+    onExcluir = evento?.takeIf { it.podeExcluir }?.let { e ->
+      { escopo.launch { if (estado.executar { api.excluir("eventos", e.id) }) onConcluido() } }
+    },
+  ) {
+    Campo(titulo, { titulo = it }, "Título", estado.erros["titulo"], dica = "Ex: Festa da Primavera")
+    Campo(descricao, { descricao = it }, "Descrição (opcional)", estado.erros["descricao"], linhas = 2)
+    OutlinedButton(onClick = { escolhendoData = true }, modifier = Modifier.fillMaxWidth()) {
+      Icone(br.com.jemtech.ceicontrol.R.drawable.ic_calendar_days, tamanho = 18.dp)
+      Text(if (data.isBlank()) "Escolher data" else partesDaData(data).let { (d, m, a) -> "$d $m $a" }, modifier = Modifier.padding(start = 8.dp))
+    }
+    estado.erros["dataEvento"]?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    // Teclado só de números (muitos não têm ":"): o app coloca o ":" sozinho. 1430 → 14:30
+    Campo(
+      hora,
+      { novo ->
+        val digitos = novo.filter(Char::isDigit).take(4)
+        hora = if (digitos.length > 2) digitos.take(2) + ":" + digitos.drop(2) else digitos
+      },
+      "Hora (opcional)", estado.erros["horaEvento"], KeyboardType.Number, dica = "14:30",
+    )
+    Campo(local, { local = it }, "Local (opcional)", estado.erros["local"], dica = "Ex: Pátio Central")
+    Text("Público-alvo", style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      listOf("Geral", "Pais", "Funcionarios").forEach { p ->
+        FilterChip(selected = publico == p, onClick = { publico = p }, label = { Text(ROTULO_PUBLICO[p] ?: p) })
       }
     }
   }

@@ -133,14 +133,32 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
 
   // ------------------------------------------------------------------ HTTP
 
+  /** Requisição + resposta já decodificada do envelope `{ success, data }`. */
   private suspend fun <T> enviar(
     metodo: String,
     caminho: String,
     corpo: JsonObject?,
     serializador: KSerializer<T>,
     autenticar: Boolean = true,
-    repetindo: Boolean = false,
   ): T {
+    val (status, texto) = executar(metodo, caminho, corpo, autenticar)
+    val env = json.decodeFromString(Envelope.serializer(serializador), texto)
+    return env.data ?: throw ApiException(status, "RESPOSTA_VAZIA", "Resposta vazia do servidor.")
+  }
+
+  /** Requisição sem corpo de resposta (ex.: DELETE → 204). */
+  private suspend fun semResposta(metodo: String, caminho: String) {
+    executar(metodo, caminho, null, autenticar = true)
+  }
+
+  /** Faz a requisição; 401 → renova a sessão e repete uma vez; erro → ApiException. */
+  private suspend fun executar(
+    metodo: String,
+    caminho: String,
+    corpo: JsonObject?,
+    autenticar: Boolean,
+    repetindo: Boolean = false,
+  ): Pair<Int, String> {
     val tokenUsado = accessToken
     val req = Request.Builder()
       .url(baseUrl + caminho)
@@ -154,32 +172,24 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
       http.newCall(req).execute().use { it.code to (it.body?.string().orEmpty()) }
     }
 
-    if (status in 200..299) {
-      val env = json.decodeFromString(Envelope.serializer(serializador), texto)
-      return env.data ?: throw ApiException(status, "RESPOSTA_VAZIA", "Resposta vazia do servidor.")
-    }
+    if (status in 200..299) return status to texto
 
     val erro = runCatching { json.decodeFromString(Envelope.serializer(JsonObject.serializer()), texto).error }.getOrNull()
     if (status == 401 && autenticar && !repetindo) {
-      if (renovar(tokenUsado)) return enviar(metodo, caminho, corpo, serializador, autenticar, repetindo = true)
+      if (renovar(tokenUsado)) return executar(metodo, caminho, corpo, autenticar, repetindo = true)
     }
-    throw ApiException(status, erro?.code ?: "ERRO_$status", erro?.message ?: "Erro inesperado ($status).")
+    throw ApiException(
+      status,
+      erro?.code ?: "ERRO_$status",
+      erro?.message ?: "Erro inesperado ($status).",
+      erro?.details.orEmpty().associate { it.campo to it.mensagem },
+    )
   }
 
   // ------------------------------------------------------------------ endpoints
 
   suspend fun eventos(): List<Evento> =
     enviar("GET", "eventos?limit=200", null, ListSerializer(Evento.serializer()))
-
-  suspend fun criarEvento(titulo: String, descricao: String, data: String, hora: String, local: String, publico: String): Evento =
-    enviar(
-      "POST", "eventos",
-      buildJsonObject {
-        put("titulo", titulo); put("descricao", descricao); put("dataEvento", data)
-        put("horaEvento", hora); put("local", local); put("publicoAlvo", publico)
-      },
-      Evento.serializer(),
-    )
 
   suspend fun contatos(): List<Contato> =
     enviar("GET", "mensagens/contatos", null, ListSerializer(Contato.serializer()))
@@ -194,6 +204,49 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
   suspend fun servicos(): List<Servico> = enviar("GET", "servicos?limit=100", null, ListSerializer(Servico.serializer()))
   suspend fun fornecedores(): List<Fornecedor> = enviar("GET", "fornecedores?limit=100", null, ListSerializer(Fornecedor.serializer()))
   suspend fun usuarios(): List<Usuario> = enviar("GET", "usuarios?limit=100", null, ListSerializer(Usuario.serializer()))
+
+  // ---------- cadastro, edição e exclusão (as permissões são conferidas pela API) ----------
+
+  /** Cria (id nulo) ou atualiza (id) um registro; o corpo vai como JSON. */
+  private suspend fun <T> salvar(recurso: String, id: Int?, corpo: JsonObject, s: KSerializer<T>): T =
+    if (id == null) enviar("POST", recurso, corpo, s) else enviar("PUT", "$recurso/$id", corpo, s)
+
+  suspend fun excluir(recurso: String, id: Int) = semResposta("DELETE", "$recurso/$id")
+
+  suspend fun salvarEvento(id: Int?, titulo: String, descricao: String, data: String, hora: String, local: String, publico: String): Evento =
+    salvar(
+      "eventos", id,
+      buildJsonObject {
+        put("titulo", titulo); put("descricao", descricao); put("dataEvento", data)
+        put("horaEvento", hora); put("local", local); put("publicoAlvo", publico)
+      },
+      Evento.serializer(),
+    )
+
+  suspend fun salvarProduto(id: Int?, nome: String, descricao: String, preco: String, quantidade: String): Produto =
+    salvar(
+      "produtos", id,
+      buildJsonObject { put("nome", nome); put("descricao", descricao); put("preco", preco); put("quantidade", quantidade) },
+      Produto.serializer(),
+    )
+
+  suspend fun salvarServico(id: Int?, nome: String, descricao: String, preco: String): Servico =
+    salvar("servicos", id, buildJsonObject { put("nome", nome); put("descricao", descricao); put("preco", preco) }, Servico.serializer())
+
+  suspend fun salvarFornecedor(id: Int?, nome: String, cnpj: String, email: String, telefone: String): Fornecedor =
+    salvar(
+      "fornecedores", id,
+      buildJsonObject { put("nome", nome); put("cnpj", cnpj); put("email", email); put("telefone", telefone) },
+      Fornecedor.serializer(),
+    )
+
+  /** Senha vazia na edição = mantém a atual (igual ao site). */
+  suspend fun salvarUsuario(id: Int?, nome: String, email: String, perfil: String, senha: String): Usuario =
+    salvar(
+      "usuarios", id,
+      buildJsonObject { put("nome", nome); put("email", email); put("perfil", perfil); put("senha", senha) },
+      Usuario.serializer(),
+    )
 }
 
 /** Mensagem amigável para qualquer erro de rede/API. */

@@ -29,7 +29,11 @@ import br.com.jemtech.ceicontrol.ui.ConversaScreen
 import br.com.jemtech.ceicontrol.ui.Destino
 import br.com.jemtech.ceicontrol.ui.FornecedoresScreen
 import br.com.jemtech.ceicontrol.ui.LoginScreen
-import br.com.jemtech.ceicontrol.ui.NovoEventoScreen
+import br.com.jemtech.ceicontrol.ui.EventoFormScreen
+import br.com.jemtech.ceicontrol.ui.FornecedorFormScreen
+import br.com.jemtech.ceicontrol.ui.ProdutoFormScreen
+import br.com.jemtech.ceicontrol.ui.ServicoFormScreen
+import br.com.jemtech.ceicontrol.ui.UsuarioFormScreen
 import br.com.jemtech.ceicontrol.ui.PainelScreen
 import br.com.jemtech.ceicontrol.ui.ProdutosScreen
 import kotlinx.coroutines.launch
@@ -79,7 +83,7 @@ private fun AreaLogada(api: ApiClient, usuario: Usuario) {
   val escuro = PreferenciaTema.escuro ?: isSystemInDarkTheme()
 
   // Item do menu correspondente à tela principal aberta (para destacar no menu)
-  val atual = when (pilha.lastOrNull { it !is NovoEvento && it !is Conversa }) {
+  val atual = when (pilha.lastOrNull { it !is Conversa && it !is FormEvento && it !is FormProduto && it !is FormServico && it !is FormFornecedor && it !is FormUsuario }) {
     Painel -> ItemMenu.Painel
     Usuarios -> ItemMenu.Usuarios
     Produtos -> ItemMenu.Produtos
@@ -151,13 +155,25 @@ private fun Navegacao(
           onSair = onSair,
         )
       }
-      entry<Agenda> { AgendaScreen(api, usuario, onVoltar = voltar, onNovoEvento = { pilha.add(NovoEvento) }) }
-      entry<NovoEvento> { NovoEventoScreen(api, onVoltar = voltar, onCriado = voltar) }
+      entry<Agenda> {
+        AgendaScreen(api, usuario, onVoltar = voltar, onNovoEvento = { pilha.add(FormEvento()) }, onEditarEvento = { pilha.add(FormEvento(it)) })
+      }
+      entry<FormEvento> { k -> EventoFormScreen(api, k.evento, onVoltar = voltar, onConcluido = voltar) }
       entry<Contatos> { ContatosScreen(api, onVoltar = voltar, onAbrir = { c -> pilha.add(Conversa(c.id, c.nome, c.perfil)) }) }
       entry<Conversa> { k -> ConversaScreen(api, Contato(k.id, k.nome, k.perfil), onVoltar = voltar) }
-      entry<Produtos> { ProdutosScreen(api, usuario.perfil, onVoltar = voltar) }
-      entry<Fornecedores> { FornecedoresScreen(api, onVoltar = voltar) }
-      entry<Usuarios> { UsuariosScreen(api, onVoltar = voltar) }
+      entry<Produtos> {
+        ProdutosScreen(
+          api, usuario.perfil, onVoltar = voltar,
+          onEditarProduto = { pilha.add(FormProduto(it)) },
+          onEditarServico = { pilha.add(FormServico(it)) },
+        )
+      }
+      entry<FormProduto> { k -> ProdutoFormScreen(api, k.produto, onVoltar = voltar, onConcluido = voltar) }
+      entry<FormServico> { k -> ServicoFormScreen(api, k.servico, onVoltar = voltar, onConcluido = voltar) }
+      entry<Fornecedores> { FornecedoresScreen(api, onVoltar = voltar, onEditar = { pilha.add(FormFornecedor(it)) }) }
+      entry<FormFornecedor> { k -> FornecedorFormScreen(api, k.fornecedor, onVoltar = voltar, onConcluido = voltar) }
+      entry<Usuarios> { UsuariosScreen(api, onVoltar = voltar, onEditar = { pilha.add(FormUsuario(it)) }) }
+      entry<FormUsuario> { k -> UsuarioFormScreen(api, k.usuario, meuId = usuario.id, onVoltar = voltar, onConcluido = voltar) }
     },
   )
 }

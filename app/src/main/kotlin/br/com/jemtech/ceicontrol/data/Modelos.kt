@@ -76,7 +76,13 @@ data class ErroApi(val code: String, val message: String, val details: List<Deta
 data class Envelope<T>(val success: Boolean, val data: T? = null, val error: ErroApi? = null)
 
 /** Erro vindo da API (4xx/5xx) já com a mensagem em português do servidor. */
-class ApiException(val status: Int, val codigo: String, mensagem: String) : Exception(mensagem)
+class ApiException(
+  val status: Int,
+  val codigo: String,
+  mensagem: String,
+  /** Erros por campo vindos da API (422), ex.: "cnpj" -> "O CNPJ deve ter 14 dígitos." */
+  val campos: Map<String, String> = emptyMap(),
+) : Exception(mensagem)
 
 // ---------- rótulos usados nas telas ----------
 

@@ -87,6 +87,15 @@ fun Icone(
   )
 }
 
+/** Botão flutuante padrão de cadastro ("+ Novo …"), igual em todas as listas. */
+@Composable
+fun BotaoNovo(rotulo: String, onClick: () -> Unit) {
+  androidx.compose.material3.ExtendedFloatingActionButton(onClick = onClick) {
+    Icone(br.com.jemtech.ceicontrol.R.drawable.ic_plus, tamanho = 18.dp)
+    Text(rotulo, modifier = Modifier.padding(start = 8.dp))
+  }
+}
+
 /** Ícone pequeno + texto, como "🕒 14:00" mas com o ícone do site. */
 @Composable
 fun LinhaComIcone(@androidx.annotation.DrawableRes res: Int, texto: String) {
