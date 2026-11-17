@@ -26,7 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import br.com.jemtech.ceicontrol.data.ApiClient
@@ -136,9 +138,14 @@ fun Campo(
   senha: Boolean = false,
   dica: String? = null,
 ) {
+  // Guarda o cursor junto do texto. Quando quem chama altera o que foi digitado
+  // (máscara de CNPJ, hora 14:30, só dígitos), o cursor vai para o fim; sem isso
+  // ele fica antes da pontuação inserida e os dígitos seguintes saem fora de ordem.
+  var digitado by remember { mutableStateOf(TextFieldValue(valor, TextRange(valor.length))) }
+  val mostrado = if (digitado.text == valor) digitado else TextFieldValue(valor, TextRange(valor.length))
   OutlinedTextField(
-    value = valor,
-    onValueChange = onMudar,
+    value = mostrado,
+    onValueChange = { digitado = it; onMudar(it.text) },
     label = { Text(rotulo) },
     placeholder = dica?.let { { Text(it) } },
     isError = erro != null,

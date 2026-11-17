@@ -10,6 +10,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +74,24 @@ fun MainNavigation() {
     }
     EstadoSessao.Deslogado -> LoginScreen(api)
     // key: trocar de usuário recomeça a navegação do zero
-    is EstadoSessao.Logado -> key(e.usuario.id) { AreaLogada(api, e.usuario) }
+    is EstadoSessao.Logado -> key(e.usuario.id) { EscopoDaSessao { AreaLogada(api, e.usuario) } }
   }
+}
+
+/**
+ * ViewModels presos à sessão, e não à Activity: ao sair (ou trocar de conta)
+ * eles são descartados. Sem isso, contatos e conversas do usuário anterior
+ * apareciam para o próximo a entrar no mesmo aparelho.
+ */
+@Composable
+private fun EscopoDaSessao(conteudo: @Composable () -> Unit) {
+  val dono = remember {
+    object : ViewModelStoreOwner {
+      override val viewModelStore = ViewModelStore()
+    }
+  }
+  DisposableEffect(dono) { onDispose { dono.viewModelStore.clear() } }
+  CompositionLocalProvider(LocalViewModelStoreOwner provides dono) { conteudo() }
 }
 
 @Composable
